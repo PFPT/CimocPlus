@@ -11,7 +11,10 @@ class Manga {
 
     class ParseErrorException : Exception()
 
-    class NetworkErrorException : Exception()
+    class NetworkErrorException : Exception {
+        constructor() : super()
+        constructor(message: String) : super(message)
+    }
 
     companion object {
         @JvmStatic
@@ -43,6 +46,13 @@ class Manga {
             var response: Response? = null
             try {
                 response = client.newCall(request).execute()
+                if (response.code == 401) {
+                    val text = response.body?.string().orEmpty()
+                    if (text.contains("LOGIN_REQUIRED")) {
+                        throw NetworkErrorException("请先登录")
+                    }
+                    throw NetworkErrorException()
+                }
                 if (response.isSuccessful) {
                     val bodybytes = response.body!!.bytes()
                     var body = String(bodybytes)
@@ -55,6 +65,8 @@ class Manga {
                     return getResponseBody(client, nextFallbackRequest(request), false)
                 }
             } catch (e: InterruptedIOException) {
+                throw e
+            } catch (e: NetworkErrorException) {
                 throw e
             } catch (_: Exception) {
                 if (retry) {

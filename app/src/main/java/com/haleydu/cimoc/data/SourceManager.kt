@@ -8,6 +8,7 @@ import com.haleydu.cimoc.parser.Parser
 import com.haleydu.cimoc.script.JsMangaParser
 import com.haleydu.cimoc.script.ScriptRunner
 import com.haleydu.cimoc.source.Animx2
+import com.haleydu.cimoc.source.BaiNiaoShe
 import com.haleydu.cimoc.source.BaiNian
 import com.haleydu.cimoc.source.BaoZiMH
 import com.haleydu.cimoc.source.BuKa
@@ -195,6 +196,7 @@ class SourceManager @Inject constructor(
                     DaShuMH.TYPE -> DaShuMH(source, sourceConfigManager.requireConfig(type))
                     KuaiKan.TYPE -> KuaiKan(source, sourceConfigManager)
                     JiuerMH.TYPE -> JiuerMH(source, sourceConfigManager.requireConfig(type))
+                    BaiNiaoShe.TYPE -> BaiNiaoShe(source, preferenceManager)
                     else -> GenericHtmlParser(source, sourceConfigManager.requireConfig(type))
                 }
             } catch (_: Exception) {

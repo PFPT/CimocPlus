@@ -33,6 +33,8 @@ import com.haleydu.cimoc.model.TagRef
 import com.haleydu.cimoc.model.Task
 import com.haleydu.cimoc.parser.Category
 import com.haleydu.cimoc.service.DownloadService
+import com.haleydu.cimoc.source.BaiNiaoAuth
+import com.haleydu.cimoc.source.BaiNiaoShe
 import com.haleydu.cimoc.shared.model.ChapterItem
 import com.haleydu.cimoc.shared.model.ComicItem
 import com.haleydu.cimoc.shared.model.DownloadTaskItem
@@ -43,7 +45,10 @@ import com.haleydu.cimoc.shared.model.ImportPreview
 import com.haleydu.cimoc.shared.model.LoadResult
 import com.haleydu.cimoc.shared.model.PageImage
 import com.haleydu.cimoc.shared.model.SearchStats
+import com.haleydu.cimoc.shared.model.SliderSample
 import com.haleydu.cimoc.shared.model.SourceItem
+import com.haleydu.cimoc.shared.model.SourceLoginPuzzle
+import com.haleydu.cimoc.shared.model.SourceLoginStep
 import com.haleydu.cimoc.shared.model.TagItem
 import com.haleydu.cimoc.shared.repo.CimocRepositories
 import com.haleydu.cimoc.shared.repo.ComicRepository
@@ -53,6 +58,7 @@ import com.haleydu.cimoc.shared.repo.MangaRepository
 import com.haleydu.cimoc.shared.repo.SettingsRepository
 import com.haleydu.cimoc.shared.repo.SourceRepository
 import com.haleydu.cimoc.shared.repo.TagRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -85,7 +91,13 @@ fun createCimocRepositories(
     tagRefManager: TagRefManager
 ): CimocRepositories {
     val comics = AndroidComicRepository(comicManager)
-    val sources = AndroidSourceRepository(sourceManager, sourceHealthManager, sourceProbe, sourceRuleManager)
+    val sources = AndroidSourceRepository(
+        sourceManager,
+        sourceHealthManager,
+        sourceProbe,
+        sourceRuleManager,
+        preferenceManager
+    )
     val manga = AndroidMangaRepository(
         comicManager,
         chapterManager,
@@ -202,7 +214,8 @@ private class AndroidSourceRepository(
     private val sourceManager: SourceManager,
     private val sourceHealthManager: SourceHealthManager,
     private val sourceProbe: SourceProbe,
-    private val sourceRuleManager: SourceRuleManager
+    private val sourceRuleManager: SourceRuleManager,
+    private val preferenceManager: PreferenceManager
 ) : SourceRepository {
     override suspend fun listAll(): List<SourceItem> = withContext(Dispatchers.IO) {
         val invalid = sourceHealthManager.invalidTypes()
@@ -259,6 +272,40 @@ private class AndroidSourceRepository(
 
     override suspend fun removeCustom(type: Int) = withContext(Dispatchers.IO) {
         sourceRuleManager.deleteCustom(type)
+    }
+
+    override suspend fun loadLoginPuzzle(type: Int): LoadResult<SourceLoginPuzzle> = withContext(Dispatchers.IO) {
+        if (type != BaiNiaoShe.TYPE) return@withContext LoadResult.Err("这个图源不用登录")
+        try {
+            LoadResult.Ok(BaiNiaoAuth(preferenceManager).puzzle())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoadResult.Err(e.message ?: "拼图加载失败")
+        }
+    }
+
+    override suspend fun submitLogin(
+        type: Int,
+        email: String,
+        password: String,
+        captchaId: String,
+        slideX: Int,
+        trajectory: List<SliderSample>
+    ): SourceLoginStep = withContext(Dispatchers.IO) {
+        if (type != BaiNiaoShe.TYPE) {
+            return@withContext SourceLoginStep.Rejected("这个图源不用登录", false)
+        }
+        if (email.isBlank() || password.isEmpty()) {
+            return@withContext SourceLoginStep.Rejected("请输入注册邮箱和登录密码", false)
+        }
+        try {
+            BaiNiaoAuth(preferenceManager).login(email, password, captchaId, slideX, trajectory)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SourceLoginStep.Rejected(e.message ?: "登录失败", true)
+        }
     }
 }
 
@@ -423,7 +470,7 @@ private class AndroidMangaRepository(
                 if (pages.isEmpty()) LoadResult.Err("暂无图片") else LoadResult.Ok(pages)
             } catch (e: Manga.NetworkErrorException) {
                 sourceHealthManager.recordFailure(item.source, SourceHealthManager.KIND_NETWORK)
-                fallbackPages(chapter) ?: LoadResult.Err("网络错误", network = true)
+                fallbackPages(chapter) ?: LoadResult.Err(e.message?.takeIf { it.isNotBlank() } ?: "网络错误", network = true)
             } catch (e: Exception) {
                 sourceHealthManager.recordFailure(item.source, SourceHealthManager.KIND_PARSE)
                 fallbackPages(chapter) ?: LoadResult.Err("解析失败")

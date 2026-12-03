@@ -40,6 +40,19 @@ data class PageImage(
     val displayUrl: String get() = urls.firstOrNull().orEmpty()
 }
 
+data class SliderSample(val x: Int, val y: Int, val t: Long)
+
+data class SourceLoginPuzzle(
+    val captchaId: String,
+    val background: String,
+    val piece: String
+)
+
+sealed class SourceLoginStep {
+    data object SignedIn : SourceLoginStep()
+    data class Rejected(val message: String, val refreshPuzzle: Boolean) : SourceLoginStep()
+}
+
 data class SourceItem(
     val id: Long? = null,
     val type: Int,

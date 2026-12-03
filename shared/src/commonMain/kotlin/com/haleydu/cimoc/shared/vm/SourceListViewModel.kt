@@ -1,7 +1,10 @@
 package com.haleydu.cimoc.shared.vm
 
 import com.haleydu.cimoc.shared.model.ImportPreview
+import com.haleydu.cimoc.shared.model.LoadResult
+import com.haleydu.cimoc.shared.model.SliderSample
 import com.haleydu.cimoc.shared.model.SourceItem
+import com.haleydu.cimoc.shared.model.SourceLoginStep
 import com.haleydu.cimoc.shared.repo.SourceRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +24,16 @@ class SourceListViewModel(
         val importing: Boolean = false,
         val message: String? = null,
         val preview: ImportPreview? = null,
-        val staged: String? = null
+        val staged: String? = null,
+        val login: LoginUi? = null
+    )
+
+    data class LoginUi(
+        val busy: Boolean = false,
+        val captchaId: String = "",
+        val background: String = "",
+        val piece: String = "",
+        val message: String? = null
     )
 
     private val job = SupervisorJob()
@@ -91,6 +103,73 @@ class SourceListViewModel(
                 _ui.update { it.copy(message = "删除失败") }
             }
         }
+    }
+
+    fun beginLogin(type: Int) {
+        _ui.update { it.copy(login = LoginUi(busy = true)) }
+        scope.launch {
+            when (val result = runCatching { sources.loadLoginPuzzle(type) }.getOrElse {
+                LoadResult.Err(it.message ?: "拼图加载失败")
+            }) {
+                is LoadResult.Ok -> _ui.update {
+                    val puzzle = result.value
+                    it.copy(
+                        login = LoginUi(
+                            captchaId = puzzle.captchaId,
+                            background = puzzle.background,
+                            piece = puzzle.piece
+                        )
+                    )
+                }
+                is LoadResult.Err -> _ui.update {
+                    it.copy(login = LoginUi(message = result.message))
+                }
+            }
+        }
+    }
+
+    fun submitLogin(
+        type: Int,
+        email: String,
+        password: String,
+        slideX: Int,
+        trajectory: List<SliderSample>
+    ) {
+        val current = _ui.value.login ?: return
+        if (current.captchaId.isEmpty() || current.busy) return
+        _ui.update { it.copy(login = current.copy(busy = true, message = null)) }
+        scope.launch {
+            val step = runCatching {
+                sources.submitLogin(type, email, password, current.captchaId, slideX, trajectory)
+            }.getOrElse { SourceLoginStep.Rejected(it.message ?: "登录失败", true) }
+            when (step) {
+                SourceLoginStep.SignedIn -> _ui.update {
+                    it.copy(login = null, message = "已登录")
+                }
+                is SourceLoginStep.Rejected -> {
+                    val loaded = if (step.refreshPuzzle) {
+                        runCatching { sources.loadLoginPuzzle(type) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    val puzzle = if (loaded is LoadResult.Ok) loaded.value else null
+                    _ui.update {
+                        it.copy(
+                            login = LoginUi(
+                                captchaId = puzzle?.captchaId ?: if (step.refreshPuzzle) "" else current.captchaId,
+                                background = puzzle?.background ?: if (step.refreshPuzzle) "" else current.background,
+                                piece = puzzle?.piece ?: if (step.refreshPuzzle) "" else current.piece,
+                                message = step.message
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissLogin() {
+        _ui.update { it.copy(login = null) }
     }
 
     fun clear() {

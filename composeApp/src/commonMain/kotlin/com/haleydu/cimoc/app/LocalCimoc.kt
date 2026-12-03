@@ -13,6 +13,7 @@ val LocalCimocSession = staticCompositionLocalOf<CimocSession> {
 
 data class CimocActions(
     val bindBack: ((() -> Boolean) -> Unit) = {},
+    val dispatchBack: () -> Boolean = { false },
     val bindVolume: (((Boolean) -> Boolean) -> Unit) = {},
     val onNightChanged: (Boolean) -> Unit = {},
     val openUrl: (String) -> Unit = {},

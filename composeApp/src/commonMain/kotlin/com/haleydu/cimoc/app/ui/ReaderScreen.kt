@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,16 +30,16 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -65,6 +68,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,8 +91,10 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onSearchSource: (title: String, source: Int, cid: String) -> Unit
 ) {
-    val vm = LocalCimocSession.current.reader
+    val session = LocalCimocSession.current
+    val vm = session.reader
     val actions = LocalCimocActions.current
+    val settings by session.settings.ui.collectAsState()
     val state by vm.ui.collectAsState()
     val resolved = remember(args.comicId, args.path) { mutableStateMapOf<Int, String>() }
     var edgeArmed by remember(args.comicId, args.path) { mutableStateOf(false) }
@@ -151,12 +157,12 @@ fun ReaderScreen(
 
     val filter = remember(state.invert, state.gray) { readerColorFilter(state.invert, state.gray) }
 
-    Box(Modifier.fillMaxSize().background(Color.Black).then(filter)) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
             state.error != null && state.pages.isEmpty() && !stale -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.error.orEmpty(), color = Color.White)
-                    Button(onClick = { vm.retry() }, modifier = Modifier.padding(top = 16.dp)) {
+                    TextButton(onClick = { vm.retry() }) {
                         Text("重试")
                     }
                 }
@@ -191,6 +197,7 @@ fun ReaderScreen(
                 )
                 val pagerModifier = Modifier
                     .fillMaxSize()
+                    .then(filter)
                     .nestedScroll(edgeScroll)
                     .pointerInput(state.reverse, state.vertical) {
                         detectTapGestures { offset ->
@@ -280,6 +287,7 @@ fun ReaderScreen(
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(filter)
                         .nestedScroll(edgeScroll)
                         .pointerInput(state.reverse) {
                             detectTapGestures { offset ->
@@ -308,8 +316,19 @@ fun ReaderScreen(
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(16.dp)
                 ) {
-                    FloatingActionButton(onClick = { scope.launch { listState.scrollToItem(0) } }) {
-                        Icon(LocalAppIcons.current.up, contentDescription = null)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                            .clickable { scope.launch { listState.scrollToItem(0) } },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            LocalAppIcons.current.up,
+                            contentDescription = "回到顶部",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -319,7 +338,7 @@ fun ReaderScreen(
             Text(
                 "${state.page} / ${state.pages.size}",
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(12.dp)
                     .clip(RoundedCornerShape(50))
@@ -348,6 +367,7 @@ fun ReaderScreen(
             ReaderBottomHud(
                 state = state,
                 vm = vm,
+                night = settings.night,
                 onNight = { actions.onNightChanged(vm.toggleNight()) },
                 onSearchSource = onSearchSource
             )
@@ -383,26 +403,47 @@ private fun ReaderChapterSheet(
         Box(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onDismiss)
         )
-        LazyColumn(
-            state = listState,
+        Column(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .fillMaxWidth(0.62f)
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.62f)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(vertical = 12.dp)
         ) {
-            items(chapters, key = { it.path }) { chapter ->
-                val selected = chapter.path == currentPath
-                Text(
-                    text = chapter.title.ifEmpty { chapter.path },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onJump(chapter.path) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp
-                )
+            Text(
+                "目录",
+                modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.titleMedium
+            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(chapters, key = { it.path }) { chapter ->
+                    val selected = chapter.path == currentPath
+                    Text(
+                        text = chapter.title.ifEmpty { chapter.path },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                            )
+                            .clickable { onJump(chapter.path) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -493,27 +534,46 @@ private fun ReaderTopHud(
     state: ReaderViewModel.UiState,
     onBack: () -> Unit
 ) {
-    val panel = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    val panel = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
     val ink = MaterialTheme.colorScheme.onSurface
-    Column(
-        Modifier
+    val comicTitle = state.comic?.title.orEmpty()
+    val chapterTitle = state.chapter?.title ?: if (comicTitle.isEmpty()) "阅读" else ""
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
             .background(panel)
             .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(LocalAppIcons.current.back, contentDescription = "返回", tint = ink)
+        IconButton(onClick = onBack) {
+            Icon(LocalAppIcons.current.back, contentDescription = "返回", tint = ink)
+        }
+        Column(Modifier.weight(1f)) {
+            if (comicTitle.isNotEmpty()) {
+                Text(
+                    comicTitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            if (chapterTitle.isNotEmpty()) {
+                Text(
+                    chapterTitle,
+                    color = ink,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (state.pages.isNotEmpty()) {
             Text(
-                text = state.chapter?.title ?: state.comic?.title ?: "阅读",
-                modifier = Modifier.weight(1f),
+                "${state.page} / ${state.pages.size}",
                 color = ink,
-                maxLines = 1,
-                fontSize = 16.sp
+                fontSize = 13.sp
             )
         }
     }
@@ -523,51 +583,32 @@ private fun ReaderTopHud(
 private fun ReaderBottomHud(
     state: ReaderViewModel.UiState,
     vm: ReaderViewModel,
+    night: Boolean,
     onNight: () -> Unit,
     onSearchSource: (title: String, source: Int, cid: String) -> Unit
 ) {
     var sliderPage by remember { mutableStateOf<Int?>(null) }
     val max = state.pages.size.coerceAtLeast(1)
     val display = (sliderPage ?: state.page).coerceIn(1, max)
-    val panel = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    val panel = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
     val ink = MaterialTheme.colorScheme.onSurface
     val icons = LocalAppIcons.current
     val sliderColors = SliderDefaults.colors(
-        thumbColor = ink,
-        activeTrackColor = ink,
-        inactiveTrackColor = ink.copy(alpha = 0.3f)
+        thumbColor = MaterialTheme.colorScheme.primary,
+        activeTrackColor = MaterialTheme.colorScheme.primary,
+        inactiveTrackColor = ink.copy(alpha = 0.2f)
     )
+    val title = state.comic?.title.orEmpty()
+    val comic = state.comic
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(panel)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(panel)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.toggleAuto() }) {
-                Icon(if (state.auto) icons.pause else icons.play, contentDescription = "自动翻页", tint = ink)
-            }
-            IconButton(onClick = { vm.toggleReaderMode() }) {
-                Icon(icons.pages, contentDescription = "条漫/分页", tint = ink)
-            }
-            IconButton(onClick = { vm.toggleVertical() }) {
-                Icon(icons.rotate, contentDescription = "纵向分页", tint = ink)
-            }
-            IconButton(onClick = onNight) {
-                Icon(icons.night, contentDescription = "夜间", tint = ink)
-            }
-            val title = state.comic?.title.orEmpty()
-            val comic = state.comic
-            if (comic != null && !comic.local && title.isNotEmpty()) {
-                IconButton(onClick = { onSearchSource(title, comic.source, comic.cid) }) {
-                    Icon(icons.swap, contentDescription = "换源", tint = ink)
-                }
-            }
-            IconButton(onClick = { vm.toggleChapterSheet() }) {
-                Icon(icons.list, contentDescription = "目录", tint = ink)
-            }
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.loadAdjacent(false) }) {
                 Icon(icons.left, contentDescription = "上一章", tint = ink)
@@ -584,8 +625,8 @@ private fun ReaderBottomHud(
                 colors = sliderColors
             )
             Text(
-                "$display/$max",
-                modifier = Modifier.padding(horizontal = 8.dp),
+                "$display / $max",
+                modifier = Modifier.padding(horizontal = 4.dp),
                 fontSize = 13.sp,
                 color = ink
             )
@@ -594,11 +635,51 @@ private fun ReaderBottomHud(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (state.brightness <= 0) "亮度 系统" else "亮度 ${state.brightness}",
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
-                fontSize = 12.sp,
-                color = ink.copy(alpha = 0.85f)
+            ReaderAction(
+                icon = if (state.auto) icons.pause else icons.play,
+                label = "自动",
+                selected = state.auto,
+                onClick = { vm.toggleAuto() }
+            )
+            ReaderAction(
+                icon = icons.pages,
+                label = "分页",
+                selected = state.mode == ReaderMode.PAGE,
+                onClick = { vm.toggleReaderMode() }
+            )
+            ReaderAction(
+                icon = icons.rotate,
+                label = "方向",
+                selected = state.vertical,
+                onClick = { vm.toggleVertical() }
+            )
+            ReaderAction(
+                icon = icons.night,
+                label = "夜间",
+                selected = night,
+                onClick = onNight
+            )
+            ReaderAction(
+                icon = icons.list,
+                label = "目录",
+                selected = state.chapterSheet,
+                onClick = { vm.toggleChapterSheet() }
+            )
+            if (comic != null && !comic.local && title.isNotEmpty()) {
+                ReaderAction(
+                    icon = icons.swap,
+                    label = "换源",
+                    selected = false,
+                    onClick = { onSearchSource(title, comic.source, comic.cid) }
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                icons.night,
+                contentDescription = "亮度",
+                tint = ink,
+                modifier = Modifier.padding(start = 8.dp).size(20.dp)
             )
             Slider(
                 value = state.brightness.toFloat(),
@@ -608,6 +689,33 @@ private fun ReaderBottomHud(
                 colors = sliderColors
             )
         }
+    }
+}
+
+@Composable
+private fun RowScope.ReaderAction(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val tint = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, contentDescription = label, tint = tint)
+        Text(label, color = tint, fontSize = 11.sp, maxLines = 1)
     }
 }
 

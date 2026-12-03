@@ -61,7 +61,13 @@ fun CimocApp(
 private fun CimocRoot(start: Screen) {
     val actions = LocalCimocActions.current
     val session = LocalCimocSession.current
-    Navigator(start) { navigator ->
+    Navigator(
+        screen = start,
+        onBackPressed = {
+            actions.dispatchBack()
+            false
+        }
+    ) { navigator ->
         val current = navigator.lastItem
         val showBottom = current is Screen.Library || current is Screen.Search || current is Screen.Browser || current is Screen.Sources || current is Screen.Profile
         val isReader = current is Screen.Reader
@@ -77,7 +83,7 @@ private fun CimocRoot(start: Screen) {
             else -> null
         }
         LaunchedEffect(current, navigator) {
-            if (!isWebBrowser) {
+            if (!isWebBrowser && !isWebReader) {
                 actions.bindBack {
                     if (navigator.canPop) {
                         navigator.pop()

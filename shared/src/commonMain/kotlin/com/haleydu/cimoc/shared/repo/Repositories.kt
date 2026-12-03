@@ -9,7 +9,10 @@ import com.haleydu.cimoc.shared.model.ImportPreview
 import com.haleydu.cimoc.shared.model.LoadResult
 import com.haleydu.cimoc.shared.model.PageImage
 import com.haleydu.cimoc.shared.model.SearchStats
+import com.haleydu.cimoc.shared.model.SliderSample
 import com.haleydu.cimoc.shared.model.SourceItem
+import com.haleydu.cimoc.shared.model.SourceLoginPuzzle
+import com.haleydu.cimoc.shared.model.SourceLoginStep
 import com.haleydu.cimoc.shared.model.TagItem
 import kotlinx.coroutines.flow.Flow
 
@@ -46,6 +49,15 @@ interface SourceRepository {
     suspend fun saveSite(host: String): Int
     suspend fun isWeb(type: Int): Boolean
     suspend fun removeCustom(type: Int)
+    suspend fun loadLoginPuzzle(type: Int): LoadResult<SourceLoginPuzzle>
+    suspend fun submitLogin(
+        type: Int,
+        email: String,
+        password: String,
+        captchaId: String,
+        slideX: Int,
+        trajectory: List<SliderSample>
+    ): SourceLoginStep
 }
 
 interface MangaRepository {

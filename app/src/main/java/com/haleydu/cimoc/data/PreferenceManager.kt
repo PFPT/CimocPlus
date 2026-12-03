@@ -199,5 +199,7 @@ class PreferenceManager(context: Context) {
         const val PREF_SOURCE_RESTORE_ENABLE = "pref_source_restore_enable_v1"
         const val PREF_SOURCE_CATALOG_REFRESH_AT = "pref_source_catalog_refresh_at"
         const val PREF_SOURCE_CATALOG_VERSION = "pref_source_catalog_version"
+        const val PREF_BAINIAOSHE_TOKEN = "pref_bainiaoshe_token"
+        const val PREF_BAINIAOSHE_DEVICE = "pref_bainiaoshe_device"
     }
 }

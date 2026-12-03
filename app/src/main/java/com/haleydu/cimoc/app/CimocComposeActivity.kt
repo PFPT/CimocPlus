@@ -58,6 +58,7 @@ class CimocComposeActivity : AppCompatActivity() {
                 repos = repos,
                 actions = CimocActions(
                     bindBack = { backHandler = it },
+                    dispatchBack = { backHandler() },
                     bindVolume = { readerVolume = it },
                     onNightChanged = { night ->
                         repos.settings.setBool(com.haleydu.cimoc.shared.model.PrefKeys.NIGHT, night)

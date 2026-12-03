@@ -6,6 +6,7 @@ import com.haleydu.cimoc.data.SourceConfigManager
 import com.haleydu.cimoc.db.SourceDao
 import com.haleydu.cimoc.model.Source
 import com.haleydu.cimoc.source.Animx2
+import com.haleydu.cimoc.source.BaiNiaoShe
 import com.haleydu.cimoc.source.BaiNian
 import com.haleydu.cimoc.source.BuKa
 import com.haleydu.cimoc.source.CCMH
@@ -178,6 +179,7 @@ object UpdateHelper {
         list.add(QiMiaoMH.getDefaultSource())
         list.add(YKMH.getDefaultSource())
         list.add(DmzjFix.getDefaultSource())
+        list.add(BaiNiaoShe.getDefaultSource())
         for (source in list) {
             val existing = dao.load(source.type)
             if (existing == null) {
